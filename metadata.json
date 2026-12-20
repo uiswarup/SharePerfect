@@ -1,0 +1,6 @@
+{
+  "name": "sharePerfact",
+  "description": "Real-time Indian stock tracking dashboard with 3-day profit streaks, recently listed IPO tracker, 7-day watchlist, full stock history, price alerts, and AlertJone drop monitoring.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

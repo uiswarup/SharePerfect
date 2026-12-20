@@ -1,0 +1,117 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-brand: #2563EB;
+  --color-brand-dark: #1D4ED8;
+  --color-accent-orange: #F97316;
+  --color-accent-teal: #0EA5E9;
+  --color-canvas: #F8FAFC;
+  --color-ink: #0F172A;
+  --color-sub: #64748B;
+  --color-faint: #94A3B8;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  }
+
+  body {
+    background-color: #F8FAFC;
+    color: #0F172A;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background: rgba(37, 99, 235, 0.16);
+  }
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulseSoft {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(239, 68, 68, 0);
+  }
+}
+
+.fade-in {
+  animation: fadeUp 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.alert-red-pulse {
+  animation: pulseSoft 2.4s ease-in-out infinite;
+}
+
+.topbar-glow {
+  position: relative;
+  background: rgba(248, 250, 252, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid #ffffff;
+  box-shadow: 0 8px 32px rgba(31, 38, 135, 0.10), 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+.topbar-glow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-image:
+    radial-gradient(circle at 26% 72%, rgba(173, 216, 230, 0.36), transparent 58%),
+    radial-gradient(circle at 74% 28%, rgba(255, 182, 193, 0.34), transparent 58%);
+  pointer-events: none;
+}
+
+.sidebar-surface {
+  background: #ffffff;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+  border-right: 1px solid #ffffff;
+}
+
+.sidebar-surface::-webkit-scrollbar {
+  width: 0;
+}
+
+.grad-orange {
+  background: linear-gradient(150deg, #F97316, #FB923C);
+}
+
+.grad-teal {
+  background: linear-gradient(150deg, #0369A1, #0EA5E9);
+}
+
+.grad-blue {
+  background: linear-gradient(150deg, #1D4ED8, #3B82F6);
+}
+
+.grad-navy {
+  background: linear-gradient(150deg, #0F172A, #1E3A5F);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-in,
+  .alert-red-pulse {
+    animation: none;
+  }
+}
