@@ -5,33 +5,14 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import {useEffect, useRef, useState} from 'react';
-import type {AuthUser, UserWorkspaceData} from '../types';
-
-declare global {
-  interface Window {
-    google?: {
-      accounts?: {
-        id?: {
-          initialize: (cfg: {
-            client_id: string;
-            callback: (res: {credential?: string}) => void;
-          }) => void;
-          renderButton: (
-            el: HTMLElement,
-            opts: Record<string, string | number>,
-          ) => void;
-        };
-      };
-    };
-  }
-}
+import {useState} from 'react';
+import {GoogleSignInButton} from './GoogleSignInButton';
+import type {AuthUser} from '../types';
 
 interface AuthModalProps {
   open: boolean;
   user: AuthUser | null;
-  googleEnabled: boolean;
-  guestWorkspace: UserWorkspaceData;
+  googleClientId: string | null;
   onClose: () => void;
   onAuthenticated: (token: string, user: AuthUser, isNewSignup: boolean) => void;
   onLogout: () => void;
@@ -40,8 +21,7 @@ interface AuthModalProps {
 export function AuthModal({
   open,
   user,
-  googleEnabled,
-  guestWorkspace,
+  googleClientId,
   onClose,
   onAuthenticated,
   onLogout,
@@ -53,80 +33,13 @@ export function AuthModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showGoogleGuide, setShowGoogleGuide] = useState(false);
-  const googleBtnRef = useRef<HTMLDivElement>(null);
 
-  const viteGoogleClientId =
-    (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() || '';
-  const canRenderGoogle = googleEnabled && viteGoogleClientId.length > 0 && !user;
-
-  useEffect(() => {
-    if (!open || !canRenderGoogle) return;
-    let cancelled = false;
-
-    const initButton = () => {
-      if (cancelled || !googleBtnRef.current || !window.google?.accounts?.id) return;
-      googleBtnRef.current.innerHTML = '';
-      window.google.accounts.id.initialize({
-        client_id: viteGoogleClientId,
-        callback: async (res) => {
-          if (!res.credential) return;
-          setSubmitting(true);
-          setError(null);
-          try {
-            const resp = await fetch('/api/auth/google', {
-              method: 'POST',
-              headers: {'Content-Type': 'application/json'},
-              body: JSON.stringify({credential: res.credential}),
-            });
-            const json = (await resp.json()) as {
-              token?: string;
-              user?: AuthUser;
-              error?: string;
-            };
-            if (!resp.ok || !json.token || !json.user) {
-              throw new Error(json.error || 'Google login failed.');
-            }
-            onAuthenticated(json.token, json.user, false);
-            onClose();
-          } catch (err) {
-            setError(err instanceof Error ? err.message : 'Google login failed.');
-          } finally {
-            setSubmitting(false);
-          }
-        },
-      });
-      window.google.accounts.id.renderButton(googleBtnRef.current, {
-        theme: 'outline',
-        size: 'large',
-        width: 340,
-        text: 'continue_with',
-        shape: 'pill',
-      });
-    };
-
-    if (window.google?.accounts?.id) {
-      initButton();
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    const scriptId = 'google-identity-services';
-    let script = document.getElementById(scriptId) as HTMLScriptElement | null;
-    if (!script) {
-      script = document.createElement('script');
-      script.id = scriptId;
-      script.src = 'https://accounts.google.com/gsi/client';
-      script.async = true;
-      script.defer = true;
-      document.head.appendChild(script);
-    }
-    script.addEventListener('load', initButton);
-    return () => {
-      cancelled = true;
-      script?.removeEventListener('load', initButton);
-    };
-  }, [open, canRenderGoogle, viteGoogleClientId, onAuthenticated, onClose]);
+  const effectiveGoogleClientId = (
+    googleClientId ||
+    (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ||
+    ''
+  ).trim();
+  const canRenderGoogle = effectiveGoogleClientId.length > 0 && !user;
 
   if (!open) return null;
 
@@ -136,10 +49,7 @@ export function AuthModal({
     setError(null);
     try {
       const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/register';
-      const body =
-        mode === 'login'
-          ? {email, password}
-          : {name, email, password, initialData: guestWorkspace};
+      const body = mode === 'login' ? {email, password} : {name, email, password};
 
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -171,16 +81,20 @@ export function AuthModal({
         <div className="flex items-center justify-between px-6 py-5 bg-gradient-to-br from-[#0F172A] via-[#111827] to-[#1E293B] text-white">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center">
-              {user ? <ShieldCheck className="w-5 h-5 text-emerald-300" /> : <KeyRound className="w-5 h-5 text-amber-300" />}
+              {user ? (
+                <ShieldCheck className="w-5 h-5 text-emerald-300" />
+              ) : (
+                <KeyRound className="w-5 h-5 text-amber-300" />
+              )}
             </div>
             <div>
               <h2 className="text-[16px] font-extrabold leading-tight">
-                {user ? 'Your Account' : 'sharePerfact Free Login'}
+                {user ? 'Your Account' : 'Login to My Shares'}
               </h2>
               <p className="text-[11.5px] text-slate-300 mt-0.5">
                 {user
-                  ? `Connected via ${user.provider === 'google' ? 'Google Sign-In' : 'Email Account'}`
-                  : 'Apne My Shares, Watchlist & Alerts save rakhein'}
+                  ? `Signed in via ${user.provider === 'google' ? 'Google' : 'Email Account'}`
+                  : 'Har user ke apne shares alag & private save honge'}
               </p>
             </div>
           </div>
@@ -216,16 +130,10 @@ export function AuthModal({
                   <div className="text-[12.5px] text-slate-500 truncate">{user.email}</div>
                   <div className="inline-flex items-center gap-1 mt-1 text-[11px] font-bold text-emerald-700">
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    Auto-sync enabled
+                    My Shares auto-sync active
                   </div>
                 </div>
               </div>
-
-              <p className="text-[12.5px] text-slate-600 leading-relaxed">
-                Aapke saare <strong>My Shares</strong>, <strong>Watchlist</strong>,{' '}
-                <strong>AlertJone</strong> rules aur <strong>Price Alerts</strong> aapke account
-                ke under securely save ho rahe hain.
-              </p>
 
               <button
                 type="button"
@@ -236,11 +144,60 @@ export function AuthModal({
                 className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl border border-red-200 bg-red-50 text-red-700 text-[13px] font-bold hover:bg-red-100 cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
-                Sign Out
+                Logout
               </button>
             </div>
           ) : (
             <div className="space-y-4">
+              {/* Primary Google Sign-In */}
+              {canRenderGoogle ? (
+                <div className="space-y-2">
+                  <GoogleSignInButton
+                    clientId={effectiveGoogleClientId}
+                    width={340}
+                    onSuccess={(token, authUser) => {
+                      onAuthenticated(token, authUser, false);
+                      onClose();
+                    }}
+                    onError={(msg) => setError(msg)}
+                    onLoadingChange={setSubmitting}
+                  />
+                  <div className="flex items-center gap-3 pt-2">
+                    <div className="flex-1 h-[1px] bg-slate-200" />
+                    <span className="text-[10.5px] font-bold text-slate-400 uppercase">
+                      ya Email se login karein
+                    </span>
+                    <div className="flex-1 h-[1px] bg-slate-200" />
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowGoogleGuide((prev) => !prev)}
+                    className="w-full flex items-center justify-between text-left cursor-pointer"
+                  >
+                    <span className="text-[12.5px] font-bold text-slate-800">
+                      Google Login (Secrets me GOOGLE_CLIENT_ID add karein)
+                    </span>
+                    <span className="text-[11px] font-bold text-blue-600 shrink-0 ml-2">
+                      {showGoogleGuide ? 'Hide' : 'Guide'}
+                    </span>
+                  </button>
+                  {showGoogleGuide && (
+                    <ol className="mt-2 text-[11.5px] text-slate-600 space-y-1 list-decimal list-inside leading-relaxed">
+                      <li>Google Cloud Console se apna Web Client ID copy karein.</li>
+                      <li>
+                        AI Studio ke <strong>Secrets</strong> panel (ya local <code>.env</code>)
+                        me <code>GOOGLE_CLIENT_ID</code> daal kar server restart / re-publish
+                        karein.
+                      </li>
+                      <li>Uske turant baad Google Sign-In button yahan live dikhne lagega.</li>
+                    </ol>
+                  )}
+                </div>
+              )}
+
               {/* Toggle Login / Sign Up */}
               <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100 border border-slate-200">
                 <button
@@ -336,48 +293,9 @@ export function AuthModal({
                     ? 'Please wait…'
                     : mode === 'login'
                       ? 'Sign In'
-                      : 'Create Free Account & Sync'}
+                      : 'Create Account'}
                 </button>
               </form>
-
-              <div className="flex items-center gap-3">
-                <div className="flex-1 h-[1px] bg-slate-200" />
-                <span className="text-[11px] font-bold text-slate-400 uppercase">OR</span>
-                <div className="flex-1 h-[1px] bg-slate-200" />
-              </div>
-
-              {/* Real Free Google Sign-In when configured */}
-              {canRenderGoogle ? (
-                <div className="flex justify-center">
-                  <div ref={googleBtnRef} />
-                </div>
-              ) : (
-                <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5">
-                  <button
-                    type="button"
-                    onClick={() => setShowGoogleGuide((prev) => !prev)}
-                    className="w-full flex items-center justify-between text-left cursor-pointer"
-                  >
-                    <span className="text-[12.5px] font-bold text-slate-800">
-                      Continue with Google (Free Setup)
-                    </span>
-                    <span className="text-[11px] font-bold text-blue-600">
-                      {showGoogleGuide ? 'Hide' : 'How to enable'}
-                    </span>
-                  </button>
-                  {showGoogleGuide && (
-                    <ol className="mt-2.5 text-[11.5px] text-slate-600 space-y-1 list-decimal list-inside leading-relaxed">
-                      <li>Google Cloud Console me free OAuth Web Client ID banayein.</li>
-                      <li>
-                        GitHub clone ke baad <code>.env</code> me{' '}
-                        <code>GOOGLE_CLIENT_ID</code> aur <code>VITE_GOOGLE_CLIENT_ID</code>{' '}
-                        paste karein.
-                      </li>
-                      <li>Server restart karte hi Google Sign-In button live ho jayega.</li>
-                    </ol>
-                  )}
-                </div>
-              )}
             </div>
           )}
         </div>

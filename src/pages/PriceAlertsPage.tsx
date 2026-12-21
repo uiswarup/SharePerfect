@@ -121,7 +121,7 @@ export function PriceAlertsPage({
                   ? 'Blocked in browser settings. Enable notifications in site permissions to get OS alerts.'
                   : desktopEnabled && desktopPermission === 'granted'
                     ? 'Connected — alerts trigger instantly when thresholds are crossed.'
-                    : 'Allow notifications so sharePerfact can ping you when a target price hits.'}
+                    : 'Allow notifications so SharePerfect can ping you when a target price hits.'}
             </div>
           </div>
         </div>

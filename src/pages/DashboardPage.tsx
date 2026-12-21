@@ -95,7 +95,7 @@ export function DashboardPage({
       <div className="flex flex-wrap items-end justify-between gap-4 fade-in">
         <div>
           <h1 className="text-[24px] font-extrabold tracking-tight text-slate-900">
-            sharePerfact Dashboard
+            SharePerfect Dashboard
           </h1>
           <p className="text-[13px] text-slate-500 mt-1">
             3 din se lagatar profit wale shares, continuation outlook, aur last 1 month ke newly listed profitable stocks.

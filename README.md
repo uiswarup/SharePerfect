@@ -1,4 +1,4 @@
-# sharePerfact — Live Indian Stock Tracker
+# SharePerfect — Live Indian Stock Tracker
 
 A fast, self-hostable Indian NSE/BSE stock tracker with live Yahoo Finance quotes, **My Shares** portfolio tracking, **Watchlist** (7-day details), **GOLDZone** (strong shares under ₹200 & under ₹50), **AlertJone** (5%+ drop alerts & high-risk flags), **Price Alerts**, and full historical charts with support/resistance levels.
 
@@ -7,7 +7,7 @@ A fast, self-hostable Indian NSE/BSE stock tracker with live Yahoo Finance quote
 1. Clone this repository:
    ```bash
    git clone <your-repo-url>
-   cd shareperfact
+   cd shareperfect
    ```
 2. Install dependencies:
    ```bash

@@ -2,14 +2,17 @@ import {
   Briefcase,
   LineChart,
   Lock,
+  LogOut,
   Pencil,
   Plus,
   RefreshCw,
+  ShieldCheck,
   Trash2,
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
-import {useMemo} from 'react';
+import {useMemo, useState} from 'react';
+import {GoogleSignInButton} from '../components/GoogleSignInButton';
 import {MiniSparkline} from '../components/MiniSparkline';
 import {formatCurrency, formatPct} from '../lib/format';
 import type {AuthUser, MyShareItem, StockAnalysis} from '../types';
@@ -19,12 +22,15 @@ interface MySharesPageProps {
   quotes: StockAnalysis[];
   loading: boolean;
   user: AuthUser | null;
+  googleClientId: string | null;
   onRefresh: () => void;
   onOpenAddModal: () => void;
   onEditShare: (item: MyShareItem) => void;
   onDeleteShare: (id: string) => void;
   onOpenHistory: (symbol: string) => void;
   onOpenLogin: () => void;
+  onAuthenticated: (token: string, user: AuthUser, isNewSignup: boolean) => void;
+  onLogout: () => void;
 }
 
 export function MySharesPage({
@@ -32,13 +38,24 @@ export function MySharesPage({
   quotes,
   loading,
   user,
+  googleClientId,
   onRefresh,
   onOpenAddModal,
   onEditShare,
   onDeleteShare,
   onOpenHistory,
   onOpenLogin,
+  onAuthenticated,
+  onLogout,
 }: MySharesPageProps) {
+  const [googleErr, setGoogleErr] = useState<string | null>(null);
+
+  const effectiveGoogleClientId = (
+    googleClientId ||
+    (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ||
+    ''
+  ).trim();
+
   const quoteMap = useMemo(() => {
     const map = new Map<string, StockAnalysis>();
     for (const q of quotes) map.set(q.symbol, q);
@@ -46,6 +63,7 @@ export function MySharesPage({
   }, [quotes]);
 
   const enriched = useMemo(() => {
+    if (!user) return [];
     return shares.map((item) => {
       const stock = quoteMap.get(item.symbol);
       const currentPrice = stock?.currentPrice ?? item.buyPrice;
@@ -78,7 +96,7 @@ export function MySharesPage({
         rangePos,
       };
     });
-  }, [shares, quoteMap]);
+  }, [user, shares, quoteMap]);
 
   const totals = useMemo(() => {
     const totalInvested = enriched.reduce((acc, e) => acc + e.invested, 0);
@@ -91,6 +109,68 @@ export function MySharesPage({
     );
     return {totalInvested, totalCurrent, totalPnl, totalPnlPct, topGainer};
   }, [enriched]);
+
+  // Strict Login Gate: when logged out, My Shares is blank and asks for Google/Account Login first
+  if (!user) {
+    return (
+      <div className="fade-in max-w-xl mx-auto py-8 sm:py-14">
+        <div className="rounded-[28px] bg-white border border-slate-200/90 shadow-xl shadow-slate-900/5 overflow-hidden">
+          <div className="bg-gradient-to-br from-[#0F172A] via-[#111827] to-[#1E293B] px-8 py-8 text-center text-white">
+            <div className="w-14 h-14 rounded-2xl bg-white/12 border border-white/15 flex items-center justify-center mx-auto mb-4">
+              <Lock className="w-7 h-7 text-amber-300" />
+            </div>
+            <h1 className="text-[24px] font-extrabold tracking-tight">My Shares</h1>
+            <p className="text-[13.5px] text-slate-300 mt-1.5 max-w-md mx-auto leading-relaxed">
+              Apne kharide hue shares dekhne aur save karne ke liye pehle Login karein. Har
+              user ke shares alag-alag aur private save hote hain.
+            </p>
+          </div>
+
+          <div className="p-8 space-y-5">
+            {effectiveGoogleClientId ? (
+              <div className="space-y-3">
+                <GoogleSignInButton
+                  clientId={effectiveGoogleClientId}
+                  width={320}
+                  onSuccess={(token, authUser) => onAuthenticated(token, authUser, false)}
+                  onError={(msg) => setGoogleErr(msg)}
+                />
+                {googleErr && (
+                  <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2 text-[12px] font-semibold text-red-700 text-center">
+                    {googleErr}
+                  </div>
+                )}
+                <div className="flex items-center gap-3">
+                  <div className="flex-1 h-[1px] bg-slate-200" />
+                  <span className="text-[10.5px] font-bold text-slate-400 uppercase">OR</span>
+                  <div className="flex-1 h-[1px] bg-slate-200" />
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 text-[12.5px] text-amber-900 leading-relaxed">
+                <strong>Google Login ready karne ke liye:</strong> Google Cloud Console se mila
+                hua <code>GOOGLE_CLIENT_ID</code> AI Studio ke <strong>Secrets</strong> panel me
+                daal dein — Google button turant yahin live aa jayega.
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onOpenLogin}
+              className="w-full py-3 rounded-xl bg-gradient-to-r from-[#2563EB] to-[#3B7BFF] text-white text-[13.5px] font-bold shadow-md shadow-blue-600/25 hover:brightness-105 cursor-pointer transition"
+            >
+              Login / Create Free Account (Email)
+            </button>
+
+            <div className="flex items-center justify-center gap-2 text-[12px] text-slate-500">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Logout karte hi aapka My Shares view turant blank ho jayega.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const isOverallProfit = totals.totalPnl >= 0;
 
@@ -107,13 +187,13 @@ export function MySharesPage({
               My Shares
             </h1>
             <p className="text-[13.5px] text-slate-500 mt-0.5">
-              Apne kharide hue shares add karein — buy rate, avi ka live rate, kitna high &amp;
-              low hai, aur total profit/loss sab ek jagah.
+              {user.name} ke personal shares — buy rate, avi ka live rate, high/low aur total
+              profit/loss.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
           <button
             type="button"
             onClick={onRefresh}
@@ -131,42 +211,16 @@ export function MySharesPage({
             <Plus className="w-4 h-4" />
             Add Share
           </button>
-        </div>
-      </div>
-
-      {/* Account Sync Banner (gentle, non-blocking) */}
-      {!user ? (
-        <div className="rounded-2xl bg-slate-900 text-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
-              <Lock className="w-4 h-4 text-amber-300" />
-            </div>
-            <div>
-              <div className="text-[13px] font-bold">
-                Guest Mode — abhi shares sirf is browser me save ho rahe hain
-              </div>
-              <div className="text-[12px] text-slate-300 mt-0.5">
-                Free Account bana kar ya Google se login karke apne My Shares safely apne
-                account me sync rakhein.
-              </div>
-            </div>
-          </div>
           <button
             type="button"
-            onClick={onOpenLogin}
-            className="px-4 py-2 rounded-xl bg-white text-slate-900 text-[12px] font-extrabold hover:bg-slate-100 cursor-pointer whitespace-nowrap shrink-0"
+            onClick={onLogout}
+            className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-[12.5px] font-bold hover:bg-red-100 cursor-pointer whitespace-nowrap"
           >
-            Free Login / Sign Up
+            <LogOut className="w-3.5 h-3.5" />
+            Logout
           </button>
         </div>
-      ) : (
-        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 flex items-center justify-between gap-3 text-[12.5px] text-emerald-900">
-          <span className="font-semibold">
-            Signed in as <span className="font-extrabold">{user.name}</span> ({user.email}) —
-            My Shares auto-synced to your account.
-          </span>
-        </div>
-      )}
+      </div>
 
       {/* Portfolio KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -178,7 +232,7 @@ export function MySharesPage({
             {formatCurrency(totals.totalInvested, 'INR')}
           </div>
           <div className="mt-2 text-[12px] text-slate-400">
-            {shares.length} holding{shares.length === 1 ? '' : 's'} tracked
+            {shares.length} holding{shares.length === 1 ? '' : 's'} saved for {user.name}
           </div>
         </div>
 

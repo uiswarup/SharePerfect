@@ -1470,9 +1470,10 @@ function sanitizeWorkspacePayload(body: unknown): UserWorkspaceData {
 }
 
 app.get('/api/auth/config', (_req, res) => {
-  const googleClientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+  const googleClientId = (process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '').trim();
   res.json({
     googleEnabled: googleClientId.length > 0,
+    googleClientId: googleClientId || null,
     localAuthEnabled: true,
   });
 });
@@ -1516,11 +1517,9 @@ app.post('/api/auth/register', async (req, res) => {
     users.push(newUser);
     writeJsonStore('users.json', users);
 
-    // Seed initial user workspace from optional guest state sent at signup
+    // Every new user starts with a clean, isolated My Shares list
     const allUserData = readJsonStore<Record<string, UserWorkspaceData>>('user-data.json', {});
-    allUserData[newUser.id] = req.body?.initialData
-      ? sanitizeWorkspacePayload(req.body.initialData)
-      : defaultWorkspaceData();
+    allUserData[newUser.id] = defaultWorkspaceData();
     writeJsonStore('user-data.json', allUserData);
 
     const token = createSessionForUser(newUser.id);
@@ -1562,7 +1561,11 @@ app.post('/api/auth/login', async (req, res) => {
 
 app.post('/api/auth/google', async (req, res) => {
   try {
-    const expectedClientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+    const expectedClientId = (
+      process.env.GOOGLE_CLIENT_ID ||
+      process.env.VITE_GOOGLE_CLIENT_ID ||
+      ''
+    ).trim();
     if (!expectedClientId) {
       res.status(400).json({
         error: 'Google Sign-In abhi configure nahi hai. .env me GOOGLE_CLIENT_ID set karein.',
@@ -1702,7 +1705,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`sharePerfact server running on http://localhost:${PORT}`);
+    console.log(`SharePerfect server running on http://localhost:${PORT}`);
   });
 }
 

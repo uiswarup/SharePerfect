@@ -5,10 +5,12 @@ import {
   Gem,
   History,
   LayoutDashboard,
+  LogOut,
   Menu,
   RefreshCw,
   ShieldAlert,
   TrendingUp,
+  User,
 } from 'lucide-react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {AddMyShareModal} from './components/AddMyShareModal';
@@ -25,7 +27,6 @@ import {
 import {
   loadAlertJone,
   loadDesktopNotifEnabled,
-  loadMyShares,
   loadNotifications,
   loadPriceAlerts,
   loadWatchlist,
@@ -96,7 +97,7 @@ export default function App() {
   // Free Auth state (Bearer token kept strictly in React memory — never localStorage)
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
-  const [googleEnabled, setGoogleEnabled] = useState(false);
+  const [googleClientId, setGoogleClientId] = useState<string | null>(null);
   const userDataReadyRef = useRef(false);
 
   // Market data state
@@ -114,9 +115,9 @@ export default function App() {
   const [loadingGoldZone, setLoadingGoldZone] = useState(false);
   const [goldZoneError, setGoldZoneError] = useState<string | null>(null);
 
-  // Persistent user collections (localStorage guest cache + per-user server sync when signed in)
+  // Persistent user collections (My Shares strictly isolated per signed-in user!)
   const [watchlist, setWatchlist] = useState<string[]>(() => loadWatchlist());
-  const [myShares, setMyShares] = useState<MyShareItem[]>(() => loadMyShares());
+  const [myShares, setMyShares] = useState<MyShareItem[]>([]);
   const [alertJone, setAlertJone] = useState<AlertJoneItem[]>(() => loadAlertJone());
   const [priceAlerts, setPriceAlerts] = useState<PriceAlertRule[]>(() =>
     loadPriceAlerts(),
@@ -178,22 +179,21 @@ export default function App() {
     [desktopEnabled, desktopPermission, showToast],
   );
 
-  // Sync localStorage guest cache
+  // Sync localStorage guest cache (NEVER persist private My Shares across logout)
   useEffect(() => saveWatchlist(watchlist), [watchlist]);
-  useEffect(() => saveMyShares(myShares), [myShares]);
   useEffect(() => saveAlertJone(alertJone), [alertJone]);
   useEffect(() => savePriceAlerts(priceAlerts), [priceAlerts]);
   useEffect(() => saveDesktopNotifEnabled(desktopEnabled), [desktopEnabled]);
 
-  // Fetch server auth configuration (checks if free Google Sign-In is configured)
+  // Fetch server auth configuration (runtime Google Web Client ID)
   useEffect(() => {
     fetch('/api/auth/config')
       .then((r) => r.json())
-      .then((cfg: {googleEnabled?: boolean}) => {
-        setGoogleEnabled(Boolean(cfg.googleEnabled));
+      .then((cfg: {googleClientId?: string | null}) => {
+        setGoogleClientId(cfg.googleClientId || null);
       })
       .catch(() => {
-        setGoogleEnabled(false);
+        setGoogleClientId(null);
       });
   }, []);
 
@@ -563,7 +563,7 @@ export default function App() {
     if (perm === 'granted') {
       setDesktopEnabled(true);
       sendDesktopNotification(
-        'sharePerfact Alerts Active',
+        'SharePerfect Alerts Active',
         'You will be notified on price targets and AlertJone 5%+ drops.',
       );
       showToast('Desktop notifications enabled.', 'success');
@@ -574,7 +574,7 @@ export default function App() {
 
   const handleSendTestAlert = () => {
     pushNotification({
-      title: 'sharePerfact Test Alert',
+      title: 'SharePerfect Test Alert',
       message: 'Price & AlertJone notification delivery is working properly.',
       symbol: 'SYSTEM',
       severity: 'info',
@@ -620,6 +620,11 @@ export default function App() {
     buyDate?: string;
     notes?: string;
   }) => {
+    if (!authUser || !authToken) {
+      showToast('Pehle Login karein, phir My Shares save kar sakte hain.', 'danger');
+      navigateTo('myshares');
+      return;
+    }
     if (input.id) {
       setMyShares((prev) =>
         prev.map((m) => (m.id === input.id ? {...m, ...input} : m)),
@@ -652,21 +657,25 @@ export default function App() {
     userDataReadyRef.current = false;
     setAuthToken(token);
     setAuthUser(user);
-    if (!isNewSignup) {
-      try {
-        const res = await fetch('/api/user/data', {
-          headers: {Authorization: `Bearer ${token}`},
-        });
-        const json = (await res.json()) as {data?: UserWorkspaceData};
-        if (res.ok && json.data) {
-          setMyShares(json.data.myShares ?? []);
-          setWatchlist(json.data.watchlist ?? []);
-          setAlertJone(json.data.alertJone ?? []);
-          setPriceAlerts(json.data.priceAlerts ?? []);
-        }
-      } catch {
-        // Keep current view if fetch transiently fails
+    setMyShares([]);
+    if (isNewSignup) {
+      userDataReadyRef.current = true;
+      showToast(`Welcome ${user.name}! Ab apne My Shares add karein.`, 'success');
+      return;
+    }
+    try {
+      const res = await fetch('/api/user/data', {
+        headers: {Authorization: `Bearer ${token}`},
+      });
+      const json = (await res.json()) as {data?: UserWorkspaceData};
+      if (res.ok && json.data) {
+        setMyShares(json.data.myShares ?? []);
+        if (json.data.watchlist?.length) setWatchlist(json.data.watchlist);
+        setAlertJone(json.data.alertJone ?? []);
+        setPriceAlerts(json.data.priceAlerts ?? []);
       }
+    } catch {
+      // Keep blank My Shares if fetch transiently fails
     }
     userDataReadyRef.current = true;
     showToast(`Welcome ${user.name}! Account synced.`, 'success');
@@ -682,7 +691,11 @@ export default function App() {
     userDataReadyRef.current = false;
     setAuthToken(null);
     setAuthUser(null);
-    showToast('Signed out successfully.');
+    setMyShares([]);
+    saveMyShares([]);
+    setAddShareOpen(false);
+    setEditingShare(null);
+    showToast('Logout ho gaya — My Shares blank ho gaya hai.');
   };
 
   const handleGlobalRefresh = async () => {
@@ -716,7 +729,7 @@ export default function App() {
           </div>
           <div className="min-w-0">
             <div className="text-[15.5px] font-extrabold tracking-tight text-slate-900 leading-tight truncate">
-              sharePerfact
+              SharePerfect
             </div>
             <div className="text-[10px] font-bold tracking-[1.4px] uppercase text-slate-400 mt-0.5">
               Market Tracker
@@ -756,10 +769,12 @@ export default function App() {
               className={`ml-auto text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
                 activePage === 'myshares'
                   ? 'bg-white/25 text-white'
-                  : 'bg-slate-100 text-slate-600'
+                  : authUser
+                    ? 'bg-slate-100 text-slate-600'
+                    : 'bg-amber-100 text-amber-800'
               }`}
             >
-              {myShares.length}
+              {authUser ? myShares.length : 'Login'}
             </span>
           </button>
 
@@ -958,6 +973,43 @@ export default function App() {
                 </span>
               )}
             </button>
+
+            {authUser ? (
+              <div className="flex items-center gap-1.5 pl-1.5 pr-1 py-1 rounded-xl bg-white border border-slate-200">
+                {authUser.picture ? (
+                  <img
+                    src={authUser.picture}
+                    alt={authUser.name}
+                    className="w-6 h-6 rounded-full object-cover border border-slate-200 shrink-0"
+                  />
+                ) : (
+                  <div className="w-6 h-6 rounded-full bg-gradient-to-br from-[#0F172A] to-[#334155] text-white text-[11px] font-extrabold flex items-center justify-center shrink-0">
+                    {authUser.name.charAt(0).toUpperCase()}
+                  </div>
+                )}
+                <span className="hidden sm:inline text-[12px] font-bold text-slate-800 max-w-[120px] truncate px-0.5">
+                  {authUser.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  title="Logout"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-bold border border-red-200/80 transition cursor-pointer whitespace-nowrap"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">Logout</span>
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-white text-[12px] font-bold transition cursor-pointer whitespace-nowrap"
+              >
+                <User className="w-3.5 h-3.5" />
+                <span>Login</span>
+              </button>
+            )}
           </div>
         </header>
 
@@ -988,14 +1040,19 @@ export default function App() {
 
           {activePage === 'myshares' && (
             <MySharesPage
-              shares={myShares}
+              shares={authUser ? myShares : []}
               quotes={allQuotes}
               loading={loadingQuotes || loadingDash}
               user={authUser}
+              googleClientId={googleClientId}
               onRefresh={() => {
                 fetchCustomQuotes(userTrackedSymbolsKey ? userTrackedSymbolsKey.split(',') : [], true);
               }}
               onOpenAddModal={() => {
+                if (!authUser) {
+                  setAuthModalOpen(true);
+                  return;
+                }
                 setEditingShare(null);
                 setAddShareOpen(true);
               }}
@@ -1009,6 +1066,8 @@ export default function App() {
               }}
               onOpenHistory={openHistory}
               onOpenLogin={() => setAuthModalOpen(true)}
+              onAuthenticated={handleAuthenticated}
+              onLogout={handleLogout}
             />
           )}
 
@@ -1178,8 +1237,7 @@ export default function App() {
       <AuthModal
         open={authModalOpen}
         user={authUser}
-        googleEnabled={googleEnabled}
-        guestWorkspace={{myShares, watchlist, alertJone, priceAlerts}}
+        googleClientId={googleClientId}
         onClose={() => setAuthModalOpen(false)}
         onAuthenticated={handleAuthenticated}
         onLogout={handleLogout}
@@ -1198,6 +1256,11 @@ export default function App() {
         onBack={handleGoBack}
         onOpenNotifications={() => setNotifOpen(true)}
         onCreateMyShare={() => {
+          if (!authUser) {
+            showToast('My Shares add karne ke liye pehle Login karein.', 'info');
+            navigateTo('myshares');
+            return;
+          }
           setEditingShare(null);
           setAddShareOpen(true);
         }}
